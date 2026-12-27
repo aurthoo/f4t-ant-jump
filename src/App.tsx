@@ -7,9 +7,7 @@ function App() {
       <main>
         <Game />
       </main>
-      <div className="footer">
-        Made by <a href="https://github.com/mashukui" target="_blank" rel="noopener">@mashukui</a>
-      </div>
+      <div className="footer">Made by Aurtho</div>
     </>
   );
 }
