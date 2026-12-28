@@ -1,6 +1,3 @@
-// Free4Talk Integration Library for Ant Jump
-// Based on the Free4Talk External App integration protocol
-
 window.Free4Talk = function Free4Talk() {
     if (!window.parent) {
         throw new Error('Not found parent window');
