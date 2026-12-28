@@ -51,7 +51,6 @@ function App() {
 
     const onReady = (event: any) => {
       console.info("FREE4TALK READY", event.detail);
-      free4Talk.sendReady();
     };
 
     const onMessage = (event: any) => {
