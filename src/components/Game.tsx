@@ -247,8 +247,7 @@ export default function Game() {
     wrap.addEventListener("mouseleave", () => {
       inputsRef.current.touchX = null;
     });
-    wrap.addEventListener("pointerdown", (e) => {
-      if ((e.target as any)?.closest?.("button")) return;
+    wrap.addEventListener("pointerdown", () => {
       if (stateRef.current === GameState.READY) startGame();
       else if (stateRef.current === GameState.OVER) retry();
     });
@@ -656,7 +655,7 @@ export default function Game() {
         </div>
         <div className="best" id="start-best"></div>
         <div className="btn-row">
-          <button className="btn-primary" id="_btn-start">
+          <button className="btn-primary" id="btn-start">
             START
           </button>
         </div>
