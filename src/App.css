@@ -40,8 +40,8 @@ body {
   /* 画布 420×640：宽度必须同时受「可用高度」反推约束，否则窄高视口(手机竖屏/笔记本)里
        wrap 被 flex 压扁、画布溢出被 overflow:hidden 裁掉，底部玩法区整个掉出屏幕。
        .656 ≈ 420/640 */
-  width: min(480px, 100%, max(200px, calc((100vh - 48px) * 0.656)));
-  width: min(480px, 100%, max(200px, calc((100svh - 48px) * 0.656)));
+  width: min(520px, 100%, max(200px, calc((100vh - 32px) * 0.656)));
+  width: min(520px, 100%, max(200px, calc((100svh - 32px) * 0.656)));
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);

@@ -27,6 +27,6 @@ test("scales overlay layout with the rendered game canvas", () => {
 });
 
 test("uses the larger canvas size in both layout rules", () => {
-  assert.match(rule(".wrap"), /width:\s*min\(480px, 100%, max\(200px, calc\(\(100svh - 48px\) \* 0\.656\)\)\)/);
-  assert.match(gameComponent, /width: "min\(480px, 100%, max\(200px, calc\(\(100svh - 48px\) \* \.656\)\)\)"/);
+  assert.match(rule(".wrap"), /width:\s*min\(520px, 100%, max\(200px, calc\(\(100svh - 32px\) \* 0\.656\)\)\)/);
+  assert.match(gameComponent, /width: "min\(520px, 100%, max\(200px, calc\(\(100svh - 32px\) \* \.656\)\)\)"/);
 });
