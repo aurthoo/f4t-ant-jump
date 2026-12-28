@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const css = readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
+const gameComponent = readFileSync(
+  new URL("../src/components/Game.tsx", import.meta.url),
+  "utf8",
+);
 
 const rule = (selector) => {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -20,4 +24,9 @@ test("scales overlay layout with the rendered game canvas", () => {
   assert.match(rule(".icon-big"), /font-size:\s*clamp\([^;]*cqi/);
   assert.match(rule(".title"), /font-size:\s*clamp\([^;]*cqi/);
   assert.match(rule(".tip"), /font-size:\s*clamp\([^;]*cqi/);
+});
+
+test("uses the larger canvas size in both layout rules", () => {
+  assert.match(rule(".wrap"), /width:\s*min\(480px, 100%, max\(200px, calc\(\(100svh - 48px\) \* 0\.656\)\)\)/);
+  assert.match(gameComponent, /width: "min\(480px, 100%, max\(200px, calc\(\(100svh - 48px\) \* \.656\)\)\)"/);
 });

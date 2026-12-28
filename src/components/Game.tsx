@@ -624,7 +624,7 @@ export default function Game() {
       id="wrap"
       ref={wrapRef}
       style={{
-        width: "min(420px, 100%, max(200px, calc((100svh - 130px) * .656)))",
+        width: "min(480px, 100%, max(200px, calc((100svh - 48px) * .656)))",
       }}
     >
       <canvas ref={canvasRef} width={W} height={H} />
