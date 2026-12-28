@@ -39,7 +39,7 @@ export default function Game() {
   const setBest = useGameStore((s) => s.setBest);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
 
-  const { myBestHeight, setMyBestHeight, me } = useFree4TalkStore();
+  const { myBestHeight, setMyBestHeight } = useFree4TalkStore();
 
   useEffect(() => {
     bestRef.current = best;
