@@ -656,7 +656,7 @@ export default function Game() {
         </div>
         <div className="best" id="start-best"></div>
         <div className="btn-row">
-          <button className="btn-primary" id="btn-start">
+          <button className="btn-primary" id="_btn-start">
             START
           </button>
         </div>
