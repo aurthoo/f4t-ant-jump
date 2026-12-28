@@ -77,6 +77,7 @@ The app integrates with Free4Talk using the official protocol:
 6. **Display mode handling**: Auto-mutes audio when display mode is MINIMIZED
 
 Key event listeners in `App.tsx`:
+
 - `free4talk:me` - Current participant info `{ id, role }`
 - `free4talk:participant-list` - Array of participant objects
 - `free4talk:display-mode` - `'NORMAL'` or `'MINIMIZED'`
@@ -84,6 +85,7 @@ Key event listeners in `App.tsx`:
 - `free4talk:message` - Message from another participant
 
 API via `window.antFree4Talk` (exported from `src/assets/main.js`):
+
 - `getMyId()` - Returns current participant ID
 - `getMyRole()` - Returns `'OWNER'` or `'GUEST'`
 - `getParticipantList()` - Returns array of participant objects
@@ -155,15 +157,17 @@ Contact Email: developer@example.com
 
 ## Available Scripts
 
-| Script | Description |
-|--------|-------------|
-| `pnpm dev` | Start development server at http://localhost:5173 |
-| `pnpm build` | Build production bundle |
-| `pnpm preview` | Preview production build |
-| `pnpm lint` | Run ESLint type checking |
+| Script         | Description                                       |
+| -------------- | ------------------------------------------------- |
+| `pnpm dev`     | Start development server at http://localhost:5173 |
+| `pnpm build`   | Build production bundle                           |
+| `pnpm preview` | Preview production build                          |
+| `pnpm lint`    | Run ESLint type checking                          |
 
 ## License
 
 MIT License - feel free to use this code for your own Free4Talk External App.
+
+```
 
 ```

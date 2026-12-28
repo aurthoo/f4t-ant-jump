@@ -201,7 +201,10 @@ function Free4TalkIntegration() {
     return () => {
       clearTimeout(timeoutId);
       window.removeEventListener("free4talk:me", onMe);
-      window.removeEventListener("free4talk:participant-list", onParticipantList);
+      window.removeEventListener(
+        "free4talk:participant-list",
+        onParticipantList,
+      );
       window.removeEventListener("free4talk:display-mode", onDisplayMode);
       window.removeEventListener("free4talk:ready", onReady);
       window.removeEventListener("free4talk:message", onMessage);

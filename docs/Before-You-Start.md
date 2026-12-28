@@ -71,6 +71,7 @@ if (event.origin !== PARENT_ORIGIN) return;
 ```
 
 Where `PARENT_ORIGIN` is either:
+
 - `http://localhost:6969` (development mode)
 - `https://www.free4talk.com` (production mode)
 

@@ -8,13 +8,13 @@ Ant Jump is a React + TypeScript + Vite-based arcade game that runs as an Extern
 
 ## Development Commands
 
-| Command | Description |
-|---------|-------------|
-| `pnpm dev` | Start development server at http://localhost:5173 |
-| `pnpm build` | Build production bundle (`tsc -b && vite build`) |
-| `pnpm preview` | Preview production build |
-| `pnpm lint` | Run ESLint type checking |
-| `pnpm test` | Run tests (if applicable) |
+| Command        | Description                                       |
+| -------------- | ------------------------------------------------- |
+| `pnpm dev`     | Start development server at http://localhost:5173 |
+| `pnpm build`   | Build production bundle (`tsc -b && vite build`)  |
+| `pnpm preview` | Preview production build                          |
+| `pnpm lint`    | Run ESLint type checking                          |
+| `pnpm test`    | Run tests (if applicable)                         |
 
 ## Code Style Guidelines
 
@@ -88,13 +88,13 @@ free4Talk.sendReady();
 
 Listen for these CustomEvents on `window`:
 
-| Event | Detail | Description |
-|-------|--------|-------------|
-| `free4talk:me` | `{ from, data: { id, role } }` | Current participant info |
-| `free4talk:participant-list` | `{ from, data: [{ id, role }] }` | Updated participant list |
-| `free4talk:display-mode` | `{ from, data: 'NORMAL' \| 'MINIMIZED' }` | Display mode change |
-| `free4talk:ready` | `{ from, data }` | Initialization complete |
-| `free4talk:message` | `{ from, data: string }` | Message from another participant |
+| Event                        | Detail                                    | Description                      |
+| ---------------------------- | ----------------------------------------- | -------------------------------- |
+| `free4talk:me`               | `{ from, data: { id, role } }`            | Current participant info         |
+| `free4talk:participant-list` | `{ from, data: [{ id, role }] }`          | Updated participant list         |
+| `free4talk:display-mode`     | `{ from, data: 'NORMAL' \| 'MINIMIZED' }` | Display mode change              |
+| `free4talk:ready`            | `{ from, data }`                          | Initialization complete          |
+| `free4talk:message`          | `{ from, data: string }`                  | Message from another participant |
 
 ### Display Mode Handling
 
@@ -119,18 +119,18 @@ window.addEventListener("free4talk:display-mode", (event) => {
 
 Functions available from `main.js`:
 
-| Function | Description |
-|----------|-------------|
-| `getMyId()` | Returns current participant ID |
-| `getMyRole()` | Returns `'OWNER'` or `'GUEST'` |
-| `getParticipantList()` | Returns array of participant objects |
-| `getDisplayMode()` | Returns `'NORMAL'` or `'MINIMIZED'` |
-| `sendMessage(to, message)` | Send message to participant |
-| `sendTcpMessage(to, message)` | Send TCP-reliable message |
-| `sendUdpMessage(to, message)` | Send UDP-best-effort message |
-| `renderName(id, styles)` | Create participant name iframe |
-| `renderAvatar(id, styles)` | Create participant avatar iframe |
-| `toggleMuted()` | Toggle game audio mute |
+| Function                      | Description                          |
+| ----------------------------- | ------------------------------------ |
+| `getMyId()`                   | Returns current participant ID       |
+| `getMyRole()`                 | Returns `'OWNER'` or `'GUEST'`       |
+| `getParticipantList()`        | Returns array of participant objects |
+| `getDisplayMode()`            | Returns `'NORMAL'` or `'MINIMIZED'`  |
+| `sendMessage(to, message)`    | Send message to participant          |
+| `sendTcpMessage(to, message)` | Send TCP-reliable message            |
+| `sendUdpMessage(to, message)` | Send UDP-best-effort message         |
+| `renderName(id, styles)`      | Create participant name iframe       |
+| `renderAvatar(id, styles)`    | Create participant avatar iframe     |
+| `toggleMuted()`               | Toggle game audio mute               |
 
 ## Testing
 
