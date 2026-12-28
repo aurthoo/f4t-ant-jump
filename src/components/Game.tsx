@@ -676,7 +676,11 @@ export default function Game() {
           <button className="btn-primary" id="btn-retry">
             PLAY AGAIN
           </button>
-          <button className="btn-ghost" id="btn-share">
+          <button
+            style={{ display: "none" }}
+            className="btn-ghost"
+            id="btn-share"
+          >
             SHARE SCORE
           </button>
         </div>
