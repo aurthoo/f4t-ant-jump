@@ -28,6 +28,7 @@ body {
 
 .wrap {
   position: relative;
+  container-type: inline-size;
   /* 画布 420×640：宽度必须同时受「可用高度」反推约束，否则窄高视口(手机竖屏/笔记本)里
        wrap 被 flex 压扁、画布溢出被 overflow:hidden 裁掉，底部玩法区整个掉出屏幕。
        .656 ≈ 420/640 */
@@ -101,9 +102,9 @@ canvas {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: clamp(4px, 3.333cqi, 14px);
   text-align: center;
-  padding: 24px;
+  padding: clamp(8px, 5.714cqi, 24px);
   background: rgba(15, 30, 40, 0.55);
   backdrop-filter: blur(3px);
   color: #fff;
@@ -114,7 +115,7 @@ canvas {
 }
 
 .title {
-  font-size: 40px;
+  font-size: clamp(26px, 9.524cqi, 40px);
   font-weight: 800;
   letter-spacing: 3px;
   text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
@@ -122,15 +123,15 @@ canvas {
 
 .title .sub {
   display: block;
-  font-size: 12px;
+  font-size: clamp(9px, 2.857cqi, 12px);
   font-weight: 600;
   opacity: 0.75;
-  letter-spacing: 4px;
-  margin-top: 4px;
+  letter-spacing: clamp(1px, 0.952cqi, 4px);
+  margin-top: clamp(2px, 0.952cqi, 4px);
 }
 
 .icon-big {
-  font-size: 64px;
+  font-size: clamp(32px, 15.238cqi, 64px);
   animation: float 2s ease-in-out infinite;
 }
 
@@ -146,9 +147,9 @@ canvas {
 }
 
 .tip {
-  font-size: 15px;
+  font-size: clamp(11px, 3.571cqi, 15px);
   opacity: 0.9;
-  line-height: 1.7;
+  line-height: clamp(16px, 6.071cqi, 25.5px);
 }
 
 .tip b {
@@ -156,42 +157,42 @@ canvas {
 }
 
 .best {
-  font-size: 13px;
+  font-size: clamp(11px, 3.095cqi, 13px);
   opacity: 0.7;
 }
 
 .score-final {
-  font-size: 52px;
+  font-size: clamp(36px, 12.381cqi, 52px);
   font-weight: 800;
   text-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
 }
 
 .score-final small {
   display: block;
-  font-size: 13px;
+  font-size: clamp(11px, 3.095cqi, 13px);
   font-weight: 600;
   opacity: 0.7;
   letter-spacing: 2px;
 }
 
 .medal {
-  font-size: 40px;
+  font-size: clamp(32px, 9.524cqi, 40px);
 }
 
 .btn-row {
   display: flex;
-  gap: 12px;
+  gap: clamp(8px, 2.857cqi, 12px);
   flex-wrap: wrap;
   justify-content: center;
-  margin-top: 6px;
+  margin-top: clamp(4px, 1.429cqi, 6px);
 }
 
 .btn-primary {
   border: none;
   border-radius: 12px;
-  padding: 12px 24px;
+  padding: clamp(8px, 2.857cqi, 12px) clamp(12px, 5.714cqi, 24px);
   cursor: pointer;
-  font-size: 15px;
+  font-size: clamp(13px, 3.571cqi, 15px);
   font-weight: 800;
   font-family: inherit;
   background: #ff9f1c;
@@ -210,9 +211,9 @@ canvas {
 .btn-ghost {
   border: none;
   border-radius: 12px;
-  padding: 12px 24px;
+  padding: clamp(8px, 2.857cqi, 12px) clamp(12px, 5.714cqi, 24px);
   cursor: pointer;
-  font-size: 15px;
+  font-size: clamp(13px, 3.571cqi, 15px);
   font-weight: 800;
   font-family: inherit;
   background: rgba(255, 255, 255, 0.15);
@@ -231,9 +232,9 @@ canvas {
 .new-record {
   background: #ffd76e;
   color: #5a3e00;
-  font-size: 12px;
+  font-size: clamp(11px, 2.857cqi, 12px);
   font-weight: 800;
-  padding: 4px 14px;
+  padding: clamp(3px, 0.952cqi, 4px) clamp(10px, 3.333cqi, 14px);
   border-radius: 999px;
   animation: pulse 1s ease-in-out infinite;
 }
