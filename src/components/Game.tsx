@@ -39,7 +39,7 @@ export default function Game() {
   const setBest = useGameStore((s) => s.setBest);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
 
-  const { myBestHeight, setMyBestHeight } = useFree4TalkStore();
+  const { myBestHeight, setMyBestHeight, me } = useFree4TalkStore();
 
   useEffect(() => {
     bestRef.current = best;
@@ -168,6 +168,10 @@ export default function Game() {
     };
 
     const startGame = () => {
+      if (me?.role !== "OWNER") {
+        console.warn("Only the owner can start the game");
+        return;
+      }
       reset();
       stateRef.current = GameState.PLAYING;
       startOverlay?.classList.add("hidden");
