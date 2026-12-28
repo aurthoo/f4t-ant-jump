@@ -168,10 +168,6 @@ export default function Game() {
     };
 
     const startGame = () => {
-      if (me?.role !== "OWNER") {
-        console.warn("Only the owner can start the game");
-        return;
-      }
       reset();
       stateRef.current = GameState.PLAYING;
       startOverlay?.classList.add("hidden");
