@@ -6,11 +6,18 @@ import {
   type Free4TalkDisplayMode,
   type Free4TalkParticipant,
 } from "./store/free4talkStore";
+import { useGameStore } from "./store/gameStore";
 
 type Free4TalkEvent<T> = CustomEvent<{ from: string; data: T }>;
 
 function App() {
   const free4TalkRef = useRef<ReturnType<typeof window.Free4Talk> | null>(null);
+  const { best: gameBest } = useGameStore((s) => s);
+
+  useEffect(() => {
+    // Sync game best score to Free4Talk store
+    useFree4TalkStore.getState().setMyBestHeight(gameBest);
+  }, [gameBest]);
 
   useEffect(() => {
     // Free4Talk integration

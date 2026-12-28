@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useRef } from "react";
 import { useGameStore } from "../store/gameStore";
+import { useFree4TalkStore } from "../store/free4talkStore";
 import {
   W,
   H,
@@ -38,12 +39,22 @@ export default function Game() {
   const setBest = useGameStore((s) => s.setBest);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
 
+  const { myBestHeight, setMyBestHeight } = useFree4TalkStore();
+
   useEffect(() => {
     bestRef.current = best;
   }, [best]);
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+  useEffect(() => {
+    // Sync local best height from Free4Talk store
+    if (myBestHeight > 0) bestRef.current = myBestHeight;
+  }, [myBestHeight]);
+  useEffect(() => {
+    // Update Free4Talk store with game best when it changes
+    setMyBestHeight(bestRef.current);
+  }, [bestRef.current]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -201,6 +212,16 @@ export default function Game() {
     const ku = (e: KeyboardEvent) => onKey(e, false);
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
+    // Multiplayer: send message when Enter pressed during gameplay
+    const free4Talk = window.Free4Talk();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && stateRef.current === GameState.PLAYING) {
+        e.preventDefault();
+        const msg = `height:${meters(worldRef.current.maxHeight)}`;
+        free4Talk.sendMessage("room", msg, { protocol: "TCP" });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
 
     const pointerX = (e: any) => {
       const rect = canvas.getBoundingClientRect();
