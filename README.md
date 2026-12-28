@@ -46,7 +46,8 @@ f4t-ant-jump/
 │   ├── App.tsx          # Root component with Free4Talk integration
 │   ├── main.tsx         # React root rendering
 │   ├── components/Game.tsx  # Main game logic and canvas
-│   ├── store/gameStore.ts  # Zustand store (best score, mute state)
+│   ├── store/free4talkStore.ts # Free4Talk participant and room state
+│   ├── store/gameStore.ts     # Zustand store (best score, mute state)
 │   ├── utils/game.ts    # Game constants, types, physics
 │   └── assets/          # Internal source files
 │       ├── free4talk.js # Free4Talk API library

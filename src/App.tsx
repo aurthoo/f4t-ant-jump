@@ -1,13 +1,21 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import "./App.css";
 import Game from "./components/Game";
+import {
+  useFree4TalkStore,
+  type Free4TalkDisplayMode,
+  type Free4TalkParticipant,
+} from "./store/free4talkStore";
+
+type Free4TalkEvent<T> = CustomEvent<{ from: string; data: T }>;
 
 function App() {
+  const free4TalkRef = useRef<ReturnType<typeof window.Free4Talk> | null>(null);
+
   useEffect(() => {
-    console.log("App useEffect");
     // Free4Talk integration
-    const free4Talk = window.Free4Talk();
+    const free4Talk =
+      free4TalkRef.current ?? (free4TalkRef.current = window.Free4Talk());
 
     const unregister = () => {
       window.removeEventListener("free4talk:me", onMe);
@@ -20,41 +28,37 @@ function App() {
       window.removeEventListener("free4talk:message", onMessage);
     };
 
-    const onMe = (event: any) => {
-      const { from, data: me } = event.detail;
+    const onMe = (event: Event) => {
+      const { from, data: me } = (event as Free4TalkEvent<Free4TalkParticipant>)
+        .detail;
+      useFree4TalkStore.getState().setMe(me);
       console.info("FROM", from, "me", me);
-      const meElement = document.querySelector("#ant-me");
-      if (meElement) {
-        meElement.textContent = JSON.stringify(me);
-      }
     };
 
-    const onParticipantList = (event: any) => {
-      const { from, data: participantList } = event.detail;
+    const onParticipantList = (event: Event) => {
+      const { from, data: participantList } = (
+        event as Free4TalkEvent<Free4TalkParticipant[]>
+      ).detail;
+      useFree4TalkStore.getState().setParticipantList(participantList);
       console.info("FROM", from, "participantList", participantList);
-      const participantListElement = document.querySelector(
-        "#ant-participant-list",
-      );
-      if (participantListElement) {
-        participantListElement.textContent = JSON.stringify(participantList);
-      }
     };
 
-    const onDisplayMode = (event: any) => {
-      const { from, data: displayMode } = event.detail;
+    const onDisplayMode = (event: Event) => {
+      const { from, data: displayMode } = (
+        event as Free4TalkEvent<Free4TalkDisplayMode>
+      ).detail;
+      useFree4TalkStore.getState().setDisplayMode(displayMode);
       console.info("FROM", from, "display-mode", displayMode);
-      const displayModeElement = document.querySelector("#ant-display-mode");
-      if (displayModeElement) {
-        displayModeElement.textContent = displayMode;
-      }
     };
 
-    const onReady = (event: any) => {
-      console.info("FREE4TALK READY", event.detail);
+    const onReady = (event: Event) => {
+      const detail = (event as Free4TalkEvent<unknown>).detail;
+      useFree4TalkStore.getState().setReady(true);
+      console.info("FREE4TALK READY", detail);
     };
 
-    const onMessage = (event: any) => {
-      const { from, data: message } = event.detail;
+    const onMessage = (event: Event) => {
+      const { from, data: message } = (event as Free4TalkEvent<string>).detail;
       console.info("MESSAGE from", from, ":", message);
     };
 

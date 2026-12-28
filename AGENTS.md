@@ -40,6 +40,13 @@ Ant Jump is a React + TypeScript + Vite-based arcade game that runs as an Extern
 - State: `best` (number), `muted` (boolean)
 - Actions: `setBest`, `toggleMuted`
 
+### Free4Talk Store (Zustand)
+
+- Store located at `src/store/free4talkStore.ts`
+- In-memory shared state: `me`, `participantList`, `displayMode`, and `isReady`
+- Actions: `setMe`, `setParticipantList`, `setDisplayMode`, `setReady`
+- The Free4Talk client stays outside the store and is cached in `App.tsx` with a ref
+
 ### Game Utilities
 
 - Constants defined in `src/utils/game.ts`
@@ -56,7 +63,8 @@ f4t-ant-jump/
 │   ├── components/
 │   │   └── Game.tsx     # Canvas game component
 │   ├── store/
-│   │   └── gameStore.ts # Zustand store
+│   │   ├── free4talkStore.ts # Free4Talk shared state
+│   │   └── gameStore.ts      # Game state
 │   ├── utils/
 │   │   └── game.ts      # Game constants/types
 │   └── assets/
