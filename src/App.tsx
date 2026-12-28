@@ -84,7 +84,7 @@ function App() {
       <main>
         <Game />
       </main>
-      <div className="footer">Made by Aurtho</div>
+      <div className="footer">Made by Aurtho · v1.0.0</div>
       <div id="ant-me"></div>
       <div id="ant-participant-list"></div>
       <div id="ant-display-mode"></div>
