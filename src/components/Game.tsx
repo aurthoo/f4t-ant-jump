@@ -1,60 +1,105 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useRef } from "react";
-import { useGameStore } from "../store/gameStore";
-import { useFree4TalkStore } from "../store/free4talkStore";
 import {
-  W,
   H,
   PW,
-  PH,
-  GameState,
-  GRAVITY,
-  JUMP_V,
-  SPRING_V,
-  MOVE_ACC,
-  MAX_VX,
-  createWorld,
-  fillPlatforms,
+  W,
   meters,
-  medalFor,
-  rand,
-  type GameWorld,
-} from "../utils/game";
+  type Camera,
+  type PlayerState,
+  type World,
+} from "../utils/world";
+import { useMultiplayerGame } from "../hooks/useMultiplayer";
+import { useGameStore } from "../store/gameStore";
+
+interface MPStateLike {
+  phase: "lobby" | "playing" | "paused" | "over";
+  world: World | null;
+  seats: { id: string; seat: number; ready: boolean }[];
+  result: { winner: string | null; reason: string; heights: Record<string, number> } | null;
+  epoch: number;
+}
+
+interface DrawPlayer {
+  player: PlayerState;
+  color: string;
+  accent: string;
+  label: string;
+  isYou: boolean;
+}
+
+function interpolatePlayers(from: World | null, to: World | null, alpha: number): PlayerState[] {
+  if (!from || !to) return to?.players ?? from?.players ?? [];
+  const result: PlayerState[] = [];
+  for (const toPlayer of to.players) {
+    const fromPlayer = from.players.find((entry) => entry.seat === toPlayer.seat);
+    if (!fromPlayer) {
+      result.push(toPlayer);
+      continue;
+    }
+    result.push({
+      ...toPlayer,
+      x: fromPlayer.x + (toPlayer.x - fromPlayer.x) * alpha,
+      y: fromPlayer.y + (toPlayer.y - fromPlayer.y) * alpha,
+      maxHeight: Math.max(fromPlayer.maxHeight, toPlayer.maxHeight),
+    });
+  }
+  return result;
+}
+
+function shortName(id: string): string {
+  const match = id.match(/-(\d+)$/);
+  return match ? `Guest ${match[1]}` : id.slice(0, 6);
+}
 
 export default function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const stateRef = useRef<GameState>(GameState.READY);
-  const worldRef = useRef<GameWorld>(createWorld());
-  const inputsRef = useRef({
-    left: false,
-    right: false,
-    touchX: null as number | null,
-  });
-  const bestRef = useRef(0);
+  const snapshotRef = useRef<MPStateLike | null>(null);
+  const prevRef = useRef<{ state: MPStateLike; t: number } | null>(null);
+  const lastSnapshotTimeRef = useRef(0);
+  const namesRef = useRef<Map<string, string>>(new Map());
+  const inputRef = useRef({ left: false, right: false, touchX: null as number | null });
   const mutedRef = useRef(false);
 
-  const best = useGameStore((s) => s.best);
-  const muted = useGameStore((s) => s.muted);
-  const setBest = useGameStore((s) => s.setBest);
-  const toggleMuted = useGameStore((s) => s.toggleMuted);
+  const {
+    snapshot,
+    self,
+    roster,
+    connection,
+    synchronized,
+    syncing,
+    isOwner,
+    dispatch,
+    setInput,
+  } = useMultiplayerGame();
 
-  const { myBestHeight, setMyBestHeight } = useFree4TalkStore();
+  const muted = useGameStore((state) => state.muted);
+  const toggleMuted = useGameStore((state) => state.toggleMuted);
 
-  useEffect(() => {
-    bestRef.current = best;
-  }, [best]);
+  const names = new Map<string, string>();
+  if (self) names.set(self.id, "You");
+  for (const entry of roster) if (!names.has(entry.id)) names.set(entry.id, shortName(entry.id));
+
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
   useEffect(() => {
-    // Sync local best height from Free4Talk store
-    if (myBestHeight > 0) bestRef.current = myBestHeight;
-  }, [myBestHeight]);
+    const names = new Map<string, string>();
+    if (self) names.set(self.id, "You");
+    for (const entry of roster) if (!names.has(entry.id)) names.set(entry.id, shortName(entry.id));
+    namesRef.current = names;
+  }, [self, roster]);
+
   useEffect(() => {
-    // Update Free4Talk store with game best when it changes
-    setMyBestHeight(bestRef.current);
-  }, [bestRef.current]);
+    if (!snapshot) return;
+    prevRef.current = snapshotRef.current
+      ? { state: snapshotRef.current, t: lastSnapshotTimeRef.current }
+      : null;
+    lastSnapshotTimeRef.current = performance.now();
+    snapshotRef.current = snapshot as unknown as MPStateLike;
+  }, [snapshot]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -68,7 +113,6 @@ export default function Game() {
     fitDPR();
     window.addEventListener("resize", fitDPR);
 
-    // roundRect polyfill
     if (!ctx.roundRect) {
       (CanvasRenderingContext2D.prototype as any).roundRect = function (
         x: number,
@@ -82,438 +126,121 @@ export default function Game() {
         this.arcTo(x + w, y, x + w, y + h, r);
         this.arcTo(x + w, y + h, x, y + h, r);
         this.arcTo(x, y + h, x, y, r);
-        this.arcTo(x, y, x + w, y, r);
         this.closePath();
         return this;
       };
     }
 
-    const beep = (
-      freq: number,
-      dur: number,
-      type: OscillatorType = "sine",
-      vol = 0.12,
-    ) => {
+    const blip = (frequency: number, duration = 0.06, volume = 0.06) => {
       if (mutedRef.current) return;
       try {
         const AC = window.AudioContext || (window as any).webkitAudioContext;
         const ac = (window as any).__ac || ((window as any).__ac = new AC());
         if (ac.state === "suspended") ac.resume();
-        const o = ac.createOscillator(),
-          g = ac.createGain();
-        o.type = type;
-        o.frequency.value = freq;
-        g.gain.setValueAtTime(vol, ac.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
-        o.connect(g);
-        g.connect(ac.destination);
-        o.start();
-        o.stop(ac.currentTime + dur);
+        const oscillator = ac.createOscillator();
+        const gain = ac.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(volume, ac.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+        oscillator.connect(gain);
+        gain.connect(ac.destination);
+        oscillator.start();
+        oscillator.stop(ac.currentTime + duration);
       } catch {
-        console.warn("Web Audio API not supported, sound disabled");
+        // Audio is optional.
       }
     };
-    const sfx = {
-      bounce: () => beep(520, 0.06, "sine", 0.06),
-      spring: () => {
-        beep(880, 0.14, "square", 0.09);
-        setTimeout(() => beep(1320, 0.12, "square", 0.06), 80);
-      },
-      crack: () => beep(220, 0.1, "sawtooth", 0.07),
-      record: () => {
-        [784, 988, 1175].forEach((f, i) =>
-          setTimeout(() => beep(f, 0.12, "sine", 0.08), i * 90),
-        );
-      },
-      dead: () => {
-        beep(180, 0.3, "sawtooth", 0.13);
-        setTimeout(() => beep(110, 0.4, "sawtooth", 0.12), 150);
-      },
-    };
 
-    const hudHeight = document.getElementById("hud-height");
-    const hudBest = document.getElementById("hud-best");
-    const startOverlay = document.getElementById("start-overlay");
-    const overOverlay = document.getElementById("over-overlay");
-    const finalHeight = document.getElementById("final-height");
-    const newRecord = document.getElementById("new-record");
-    const medal = document.getElementById("medal");
-    const startBest = document.getElementById("start-best");
-    const overBest = document.getElementById("over-best");
-    const muteBtn = document.getElementById("mute-btn");
-
-    const updateHud = () => {
-      const w = worldRef.current;
-      if (hudHeight) hudHeight.textContent = String(meters(w.maxHeight));
-      if (hudBest)
-        hudBest.textContent = String(Math.floor(bestRef.current / 10));
-    };
-    const refreshBest = () => {
-      if (startBest)
-        startBest.textContent =
-          bestRef.current > 0
-            ? `Best: ${Math.floor(bestRef.current / 10)} m`
-            : "First time!";
-      if (overBest)
-        overBest.textContent = `Best: ${Math.floor(bestRef.current / 10)} m`;
-    };
-    refreshBest();
-
-    const reset = () => {
-      const w = createWorld();
-      worldRef.current = w;
-      stateRef.current = GameState.READY;
-      inputsRef.current = { left: false, right: false, touchX: null };
-      updateHud();
-    };
-
-    const startGame = () => {
-      reset();
-      stateRef.current = GameState.PLAYING;
-      startOverlay?.classList.add("hidden");
-    };
-    const retry = () => {
-      reset();
-      stateRef.current = GameState.PLAYING;
-      overOverlay?.classList.add("hidden");
-    };
-
-    const die = () => {
-      stateRef.current = GameState.DYING;
-      sfx.dead();
-    };
-    const gameOver = () => {
-      stateRef.current = GameState.OVER;
-      const w = worldRef.current;
-      const isRecord = w.maxHeight > bestRef.current;
-      if (isRecord) {
-        bestRef.current = w.maxHeight;
-        setBest(w.maxHeight);
-      }
-      if (finalHeight) finalHeight.textContent = String(meters(w.maxHeight));
-      newRecord?.classList.toggle("hidden", !isRecord);
-      refreshBest();
-      if (medal) medal.textContent = medalFor(meters(w.maxHeight));
-      overOverlay?.classList.remove("hidden");
-    };
-
-    // input
-    const onKey = (e: KeyboardEvent, down: boolean) => {
-      if (e.code === "ArrowLeft" || e.code === "KeyA") {
-        inputsRef.current.left = down;
-        e.preventDefault();
-      }
-      if (e.code === "ArrowRight" || e.code === "KeyD") {
-        inputsRef.current.right = down;
-        e.preventDefault();
-      }
-    };
-    const kd = (e: KeyboardEvent) => onKey(e, true);
-    const ku = (e: KeyboardEvent) => onKey(e, false);
-    window.addEventListener("keydown", kd);
-    window.addEventListener("keyup", ku);
-    // Multiplayer: send message when Enter pressed during gameplay
-    const free4Talk = window.Free4Talk();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && stateRef.current === GameState.PLAYING) {
-        e.preventDefault();
-        const msg = `height:${meters(worldRef.current.maxHeight)}`;
-        free4Talk.sendMessage("room", msg, { protocol: "TCP" });
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-
-    const pointerX = (e: any) => {
-      const rect = canvas.getBoundingClientRect();
-      const cx = e.touches ? e.touches[0].clientX : e.clientX;
-      return ((cx - rect.left) / rect.width) * W;
-    };
-    const onMove = (e: any) => {
-      const st = stateRef.current;
-      if (st !== GameState.PLAYING && st !== GameState.READY) return;
-      inputsRef.current.touchX = pointerX(e);
-      if (e.cancelable) e.preventDefault();
-    };
-    const wrap = wrapRef.current!;
-    wrap.addEventListener("touchstart", onMove, { passive: false });
-    wrap.addEventListener("touchmove", onMove, { passive: false });
-    wrap.addEventListener("touchend", () => {
-      inputsRef.current.touchX = null;
-    });
-    wrap.addEventListener("mousemove", (e) => {
-      if (stateRef.current === GameState.PLAYING)
-        inputsRef.current.touchX = pointerX(e);
-    });
-    wrap.addEventListener("mouseleave", () => {
-      inputsRef.current.touchX = null;
-    });
-    wrap.addEventListener("pointerdown", () => {
-      if (stateRef.current === GameState.READY) startGame();
-      else if (stateRef.current === GameState.OVER) retry();
-    });
-
-    const btnStart = document.getElementById("btn-start");
-    const btnRetry = document.getElementById("btn-retry");
-    const btnShare = document.getElementById("btn-share");
-    btnStart?.addEventListener("click", startGame);
-    btnRetry?.addEventListener("click", retry);
-    btnShare?.addEventListener("click", () => {
-      const m = meters(worldRef.current.maxHeight);
-      const full = `Ant Jump — ${m} m`;
-      const done = () => {
-        if (btnShare) {
-          btnShare.textContent = "Copied!";
-          setTimeout(() => {
-            btnShare.textContent = "Share score";
-          }, 1500);
-        }
-      };
-      if (navigator.clipboard?.writeText)
-        navigator.clipboard.writeText(full).then(done, () => {});
-      else done();
-    });
-
-    muteBtn?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleMuted();
-      if (muteBtn) muteBtn.textContent = mutedRef.current ? "🔇" : "🔊";
-    });
-
-    // update
-    const update = (dt: number) => {
-      const w = worldRef.current;
-      w.frames++;
-      const st = stateRef.current;
-      if (st === GameState.READY) {
-        w.ant.y = Math.sin(w.frames / 24) * 6;
-        return;
-      }
-
-      if (st === GameState.PLAYING || st === GameState.DYING) {
-        if (st === GameState.PLAYING) {
-          const inp = inputsRef.current;
-          if (inp.left) w.ant.vx -= MOVE_ACC * dt;
-          if (inp.right) w.ant.vx += MOVE_ACC * dt;
-          if (inp.touchX !== null) {
-            const diff = inp.touchX - w.ant.x;
-            if (Math.abs(diff) > 12)
-              w.ant.vx += Math.sign(diff) * MOVE_ACC * 0.9 * dt;
-          }
-          if (w.ant.vx > 0) w.ant.facing = 1;
-          else if (w.ant.vx < 0) w.ant.facing = -1;
-          w.ant.vx *= Math.pow(0.92, dt);
-          w.ant.vx = Math.max(-MAX_VX, Math.min(MAX_VX, w.ant.vx));
-        }
-        w.ant.x += w.ant.vx * dt;
-        if (w.ant.x < -14) w.ant.x = W + 14;
-        if (w.ant.x > W + 14) w.ant.x = -14;
-        w.ant.vy += GRAVITY * dt;
-        w.ant.y += w.ant.vy * dt;
-        w.ant.squash +=
-          ((w.ant.vy < 0 ? 1.12 : 0.9) - w.ant.squash) * Math.min(1, 0.14 * dt);
-
-        if (w.ant.vy > 0) {
-          for (let i = 0; i < w.platforms.length; i++) {
-            const p = w.platforms[i];
-            if (p.dead) continue;
-            const withinX = w.ant.x > p.x - 8 && w.ant.x < p.x + PW + 8;
-            const crossed =
-              w.ant.y + 12 >= p.y &&
-              w.ant.y + 12 <= p.y + PH + 14 &&
-              w.ant.y + 12 - w.ant.vy * dt <= p.y + 4;
-            if (withinX && crossed) {
-              if (p.type === "fragile") {
-                p.dead = true;
-                sfx.crack();
-                for (let k = 0; k < 8; k++)
-                  w.particles.push({
-                    x: p.x + Math.random() * PW,
-                    y: p.y,
-                    vx: rand(-1.5, 1.5),
-                    vy: rand(0.5, 2.5),
-                    life: 1,
-                    color: "#8a6d3b",
-                    size: 3,
-                  });
-                break;
-              }
-              w.ant.y = p.y - 12;
-              if (p.type === "spring") {
-                w.ant.vy = SPRING_V;
-                p.springT = 1;
-                sfx.spring();
-                for (let s = 0; s < 6; s++)
-                  w.particles.push({
-                    x: p.x + PW / 2,
-                    y: p.y,
-                    vx: rand(-1, 1),
-                    vy: rand(-3, -1),
-                    life: 1,
-                    color: "#ffd76e",
-                    size: 3,
-                  });
-              } else {
-                w.ant.vy = JUMP_V;
-                sfx.bounce();
-              }
-              w.ant.squash = 0.82;
-              break;
-            }
-          }
-        }
-        if (w.ant.y < w.camera.y + H * 0.42)
-          w.camera.target = w.ant.y - H * 0.42;
-        w.camera.y += (w.camera.target - w.camera.y) * Math.min(1, 0.12 * dt);
-        w.maxHeight = Math.max(w.maxHeight, -w.ant.y);
-        fillPlatforms(w.platforms, w.camera.y - H - 200, w.maxHeight);
-        w.platforms = w.platforms.filter((p) => p.y < w.camera.y + H + 240);
-        for (let m = 0; m < w.platforms.length; m++) {
-          const mp = w.platforms[m];
-          if (mp.type === "moving" && !mp.dead) {
-            mp.x += mp.vx * dt;
-            if (mp.x < 6) {
-              mp.x = 6;
-              mp.vx = -mp.vx;
-            }
-            if (mp.x + PW > W - 6) {
-              mp.x = W - 6 - PW;
-              mp.vx = -mp.vx;
-            }
-          }
-          if (mp.springT > 0) mp.springT = Math.max(0, mp.springT - 0.08 * dt);
-        }
-        if (w.ant.y - w.camera.y > H + 30 && st === GameState.PLAYING) die();
-      }
-      if (stateRef.current === GameState.DYING) {
-        if (worldRef.current.ant.y - worldRef.current.camera.y > H + 200)
-          gameOver();
-      }
-      const w2 = worldRef.current;
-      if (
-        stateRef.current === GameState.PLAYING &&
-        !w2.recordShown &&
-        bestRef.current > 0 &&
-        w2.maxHeight > bestRef.current
-      ) {
-        w2.recordShown = true;
-        sfx.record();
-      }
-      for (let j = w2.particles.length - 1; j >= 0; j--) {
-        const pt = w2.particles[j];
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.vy += 0.12 * dt;
-        pt.life -= 0.03 * dt;
-        if (pt.life <= 0) w2.particles.splice(j, 1);
-      }
-      updateHud();
-    };
-
-    const drawBackground = () => {
-      const w = worldRef.current;
-      const t = Math.min(1, w.maxHeight / 3000);
+    const drawBackground = (world: World | null) => {
       const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(
-        0,
-        `hsl(${205 - t * 25}, ${72 - t * 20}%, ${72 - t * 26}%)`,
-      );
-      sky.addColorStop(
-        1,
-        `hsl(${195 - t * 30}, ${58 - t * 18}%, ${88 - t * 34}%)`,
-      );
+      sky.addColorStop(0, "#2d4a5e");
+      sky.addColorStop(1, "#16222c");
       ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+      if (!world) return;
+      const t = Math.min(1, world.maxHeight / 3000);
+      const sky2 = ctx.createLinearGradient(0, 0, 0, H);
+      sky2.addColorStop(0, `hsl(${205 - t * 25}, ${72 - t * 20}%, ${72 - t * 26}%)`);
+      sky2.addColorStop(1, `hsl(${195 - t * 30}, ${58 - t * 18}%, ${88 - t * 34}%)`);
+      ctx.fillStyle = sky2;
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = "rgba(255,255,255,.28)";
       for (let i = 0; i < 26; i++) {
         const px = (i * 173) % W;
-        let py = (i * 97 - w.camera.y * 0.35) % (H + 40);
+        let py = (i * 97 - world.camera.y * 0.35) % (H + 40);
         if (py < 0) py += H + 40;
         ctx.beginPath();
         ctx.arc(px, py, 1.6 + (i % 3) * 0.7, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = "rgba(255,255,255,.5)";
-      for (let c = 0; c < 3; c++) {
-        const cx = ((c * 190 + w.frames * 0.15) % (W + 160)) - 80;
-        let cy = (c * 260 - w.camera.y * 0.5) % (H + 200);
-        if (cy < 0) cy += H + 200;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, 40, 15, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx - 26, cy + 5, 24, 11, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx + 28, cy + 4, 26, 12, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
     };
 
-    const drawPlatforms = () => {
-      const w = worldRef.current;
-      for (const p of w.platforms) {
-        if (p.dead) continue;
-        const sy = p.y - w.camera.y;
+    const drawPlatforms = (world: World) => {
+      for (const platform of world.platforms) {
+        if (platform.dead) continue;
+        const sy = platform.y - world.camera.y;
         if (sy < -40 || sy > H + 40) continue;
-        let base = "#7cb342",
-          top = "#aed581";
-        if (p.type === "moving") {
+        let base = "#7cb342";
+        let top = "#aed581";
+        if (platform.type === "moving") {
           base = "#4db6ac";
           top = "#80cbc4";
         }
-        if (p.type === "fragile") {
+        if (platform.type === "fragile") {
           base = "#c9a86a";
           top = "#e0c894";
         }
-        if (p.type === "spring") {
+        if (platform.type === "spring") {
           base = "#8d6e63";
           top = "#bcaaa4";
         }
-        if (p.type === "spring") {
-          const coil = 6 + (1 - p.springT) * 4;
+        if (platform.type === "spring") {
+          const coil = 6 + (1 - platform.springT) * 4;
           ctx.strokeStyle = "#ffd76e";
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.moveTo(p.x + PW / 2 - 8, sy);
-          ctx.lineTo(p.x + PW / 2 + 8, sy - coil);
+          ctx.moveTo(platform.x + PW / 2 - 8, sy);
+          ctx.lineTo(platform.x + PW / 2 + 8, sy - coil);
           ctx.stroke();
         }
         ctx.fillStyle = base;
         ctx.beginPath();
-        (ctx as any).roundRect(p.x, sy, PW, PH, 7);
+        (ctx as any).roundRect(platform.x, sy, PW, 14, 7);
         ctx.fill();
         ctx.fillStyle = top;
         ctx.beginPath();
-        (ctx as any).roundRect(p.x + 3, sy + 2, PW - 6, 4, 2);
+        (ctx as any).roundRect(platform.x + 3, sy + 2, PW - 6, 4, 2);
         ctx.fill();
-        if (p.type === "fragile") {
+        if (platform.type === "fragile") {
           ctx.strokeStyle = "rgba(90,60,20,.75)";
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.moveTo(p.x + PW * 0.3, sy + 2);
-          ctx.lineTo(p.x + PW * 0.4, sy + PH - 2);
-          ctx.moveTo(p.x + PW * 0.66, sy + 3);
-          ctx.lineTo(p.x + PW * 0.58, sy + PH - 2);
+          ctx.moveTo(platform.x + PW * 0.3, sy + 2);
+          ctx.lineTo(platform.x + PW * 0.4, sy + 12);
+          ctx.moveTo(platform.x + PW * 0.66, sy + 3);
+          ctx.lineTo(platform.x + PW * 0.58, sy + 12);
           ctx.stroke();
         }
-        if (p.type === "moving") {
+        if (platform.type === "moving") {
           ctx.fillStyle = "rgba(255,255,255,.7)";
           ctx.font = "9px sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText("◀ ▶", p.x + PW / 2, sy + 11);
+          ctx.fillText("◀ ▶", platform.x + PW / 2, sy + 11);
         }
       }
     };
 
-    const drawAnt = () => {
-      const w = worldRef.current;
-      const sy = w.ant.y - w.camera.y;
+    const drawAnt = (entry: DrawPlayer, camera: Camera) => {
+      const { player } = entry;
+      const sy = player.y - camera.y;
       ctx.save();
-      ctx.translate(w.ant.x, sy);
-      ctx.scale(2 - w.ant.squash, w.ant.squash);
-      ctx.scale(w.ant.facing, 1);
-      const rotating =
-        stateRef.current === GameState.PLAYING && Math.abs(w.ant.vx) > 2.4;
-      if (rotating) ctx.rotate(Math.sin(w.frames / 4) * 0.12);
+      ctx.translate(player.x, sy);
+      ctx.scale(2 - player.squash, player.squash);
+      ctx.scale(player.facing, 1);
       ctx.strokeStyle = "#3a2a1e";
       ctx.lineWidth = 1.8;
-      const wob = Math.sin(w.frames / 3) * 1.6;
+      const wob = Math.sin(performance.now() / 3) * 1.6;
       ctx.beginPath();
       ctx.moveTo(2, 5);
       ctx.lineTo(7, 9 + wob);
@@ -522,7 +249,7 @@ export default function Game() {
       ctx.moveTo(-6, 6);
       ctx.lineTo(-10, 9 + wob);
       ctx.stroke();
-      ctx.fillStyle = "#5c4228";
+      ctx.fillStyle = entry.color;
       ctx.beginPath();
       ctx.ellipse(-8, 1, 8, 7, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -534,7 +261,7 @@ export default function Game() {
         ctx.lineTo(-8 + s * 3.6, 7);
         ctx.stroke();
       }
-      ctx.fillStyle = "#4a3524";
+      ctx.fillStyle = entry.accent;
       ctx.beginPath();
       ctx.ellipse(3, 0, 6, 5.4, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -558,64 +285,157 @@ export default function Game() {
       ctx.arc(13.8, -2, 1, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+
+      const labelY = sy - 34;
+      if (labelY > -20 && labelY < H + 20) {
+        ctx.font = "700 11px -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        const text = `${entry.label}${entry.isYou ? " (you)" : ""}`;
+        const width = ctx.measureText(text).width + 12;
+        ctx.fillStyle = "rgba(15,30,40,.75)";
+        ctx.beginPath();
+        (ctx as any).roundRect(player.x - width / 2, labelY - 11, width, 16, 8);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.fillText(text, player.x, labelY);
+      }
     };
 
     const draw = () => {
-      const w = worldRef.current;
-      drawBackground();
-      drawPlatforms();
-      for (const pt of w.particles) {
-        ctx.globalAlpha = Math.max(0, pt.life);
-        ctx.fillStyle = pt.color;
-        ctx.fillRect(pt.x, pt.y - w.camera.y, pt.size, pt.size);
+      const current = snapshotRef.current;
+      if (!current) return;
+      const world = current?.world ?? null;
+      drawBackground(world);
+      if (!world) {
+        ctx.fillStyle = "rgba(15,30,40,.45)";
+        ctx.fillRect(0, 0, W, H);
+        return;
+      }
+      drawPlatforms(world);
+      for (const particle of world.particles) {
+        ctx.globalAlpha = Math.max(0, particle.life);
+        ctx.fillStyle = particle.color;
+        ctx.fillRect(particle.x, particle.y - world.camera.y, particle.size, particle.size);
       }
       ctx.globalAlpha = 1;
-      drawAnt();
-      if (bestRef.current > 0 && stateRef.current === GameState.PLAYING) {
-        const by = -bestRef.current - w.camera.y;
-        if (by > -20 && by < H + 20) {
-          ctx.strokeStyle = "rgba(255,215,110,.7)";
-          ctx.setLineDash([7, 6]);
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(0, by);
-          ctx.lineTo(W, by);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = "#ffd76e";
-          ctx.font = "700 11px -apple-system, sans-serif";
-          ctx.textAlign = "left";
-          ctx.fillText(`Best ${Math.floor(bestRef.current / 10)} m`, 8, by - 5);
+
+      let players = world.players;
+      if (prevRef.current && prevRef.current.state.epoch === current.epoch) {
+        const alpha = Math.min(1, (performance.now() - prevRef.current.t) / 33);
+        if (alpha > 0 && alpha < 1) {
+          players = interpolatePlayers(prevRef.current.state.world, world, alpha);
         }
       }
+      const drawn: DrawPlayer[] = players.map((player) => ({
+        player,
+        color: player.seat === 1 ? "#ffd76e" : "#7cc7ff",
+        accent: player.seat === 1 ? "#c9a227" : "#2f7fb5",
+        label: namesRef.current.get(player.id) ?? shortName(player.id),
+        isYou: player.id === self?.id,
+      }));
+      for (const entry of drawn) drawAnt(entry, world.camera);
     };
 
-    let last = performance.now();
     let raf = 0;
-    const loop = (t: number) => {
+    const loop = () => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min((t - last) / 16.666, 2.5);
-      last = t;
       try {
-        update(dt);
         draw();
-      } catch (e) {
-        console.error(e);
+      } catch (error) {
+        console.error(error);
       }
     };
-    reset();
     raf = requestAnimationFrame(loop);
-    document.addEventListener("visibilitychange", () => {
-      last = performance.now();
-    });
+
+    const sendInput = () => {
+      setInput({ ...inputRef.current });
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") {
+        inputRef.current = { ...inputRef.current, left: true };
+        sendInput();
+        event.preventDefault();
+      }
+      if (event.code === "ArrowRight" || event.code === "KeyD") {
+        inputRef.current = { ...inputRef.current, right: true };
+        sendInput();
+        event.preventDefault();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") {
+        inputRef.current = { ...inputRef.current, left: false };
+        sendInput();
+        event.preventDefault();
+      }
+      if (event.code === "ArrowRight" || event.code === "KeyD") {
+        inputRef.current = { ...inputRef.current, right: false };
+        sendInput();
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+
+    const pointerX = (event: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return ((event.clientX - rect.left) / rect.width) * W;
+    };
+    const canControl = () => {
+      const current = snapshotRef.current;
+      return (
+        !!current &&
+        current.phase === "playing" &&
+        current.seats.some((entry) => entry.id === self?.id)
+      );
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!canControl()) return;
+      inputRef.current = { ...inputRef.current, touchX: pointerX(event) };
+      sendInput();
+      blip(660, 0.04, 0.04);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!canControl()) return;
+      inputRef.current = { ...inputRef.current, touchX: pointerX(event) };
+      sendInput();
+    };
+    const onPointerUp = () => {
+      inputRef.current = { ...inputRef.current, touchX: null };
+      sendInput();
+    };
+
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
 
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", fitDPR);
-      window.removeEventListener("keydown", kd);
-      window.removeEventListener("keyup", ku);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
     };
-  }, [setBest, toggleMuted]);
+      }, [self?.id, setInput]);
+
+  const players = snapshot?.world?.players ?? [];
+  const heights = players.map((player) => ({ id: player.id, meters: meters(player.maxHeight) }));
+  const leader = [...heights].sort((a, b) => b.meters - a.meters)[0];
+  const phase = snapshot?.phase ?? "lobby";
+  const mySeat = snapshot?.seats.find((entry) => entry.id === self?.id) ?? null;
+  const bothReady = snapshot?.seats.length === 2 && snapshot.seats.every((entry) => entry.ready);
+  const startReason =
+    phase !== "lobby"
+      ? "Game in progress"
+      : !snapshot
+        ? "Connecting"
+        : snapshot.seats.length < 2
+          ? "Waiting for opponent"
+          : snapshot.seats.some((entry) => !entry.ready)
+            ? "Waiting for both to ready"
+            : null;
 
   return (
     <div
@@ -629,60 +449,141 @@ export default function Game() {
       <canvas ref={canvasRef} width={W} height={H} />
       <div className="hud">
         <div className="hud-item">
-          <small>HEIGHT</small>
-          <span id="hud-height">0</span> m
+          <small>YOU</small>
+          <span>{mySeat && snapshot?.world ? meters(snapshot.world.players.find((player) => player.seat === mySeat.seat)?.maxHeight ?? 0) : 0}</span> m
         </div>
         <div className="hud-item accent">
-          <small>BEST</small>
-          <span id="hud-best">0</span> m
+          <small>LEADER</small>
+          <span>{leader ? leader.meters : 0}</span> m
         </div>
       </div>
-      <button id="mute-btn" title="Toggle sound" onClick={() => {}}>
+      <button id="mute-btn" title="Toggle sound" onClick={toggleMuted}>
         {muted ? "🔇" : "🔊"}
       </button>
-      <div className="overlay" id="start-overlay">
-        <div className="icon-big">🐜</div>
-        <div className="title">
-          <span>ANT JUMP</span>
-          <span className="sub">CLIMB AS HIGH AS YOU CAN</span>
+
+      {!self ? (
+        <div className="overlay">
+          <div className="title">
+            <span>ANT JUMP</span>
+            <span className="sub">MUST RUN INSIDE FREETALK</span>
+          </div>
+          <div className="tip">Open this app from a Free4Talk room to play.</div>
         </div>
-        <div className="tip">
-          The ant bounces <b>automatically</b>.<br />
-          Steer with <b>← →</b> / <b>A D</b>, or <b>touch</b> the left/right
-          side
-          <br />
-          Hold both to slow down. Wrap around the edges!
+      ) : connection === "host-lost" ? (
+        <div className="overlay">
+          <div className="icon-big">⚠️</div>
+          <div className="title">
+            <span>HOST LOST</span>
+            <span className="sub">THE OWNER LEFT THE ROOM</span>
+          </div>
+          <div className="tip">This round cannot continue. Ask the owner to reopen the room.</div>
         </div>
-        <div className="best" id="start-best"></div>
-        <div className="btn-row">
-          <button className="btn-primary" id="btn-start">
-            START
-          </button>
+      ) : !synchronized ? (
+        <div className="overlay">
+          <div className="icon-big">🐜</div>
+          <div className="title">
+            <span>{syncing ? "CONNECTING" : "JOINING"}</span>
+            <span className="sub">{isOwner ? "STARTING THE ROOM" : "WAITING FOR THE OWNER"}</span>
+          </div>
         </div>
-      </div>
-      <div className="overlay hidden" id="over-overlay">
-        <div className="medal" id="medal">
-          🐛
+      ) : phase === "lobby" ? (
+        <div className="overlay">
+          <div className="title">
+            <span>ANT JUMP</span>
+            <span className="sub">LOBBY</span>
+          </div>
+          <div className="roster">
+            {roster.map((entry) => {
+              const seat = snapshot?.seats.find((item) => item.id === entry.id);
+              return (
+                <div key={entry.id} className="roster-row">
+                  <span>{names.get(entry.id) ?? shortName(entry.id)}</span>
+                  <span className="badge">
+                    {seat ? `Seat ${seat.seat}` : entry.role === "OWNER" ? "Host" : "Spectator"}
+                    {entry.id === self?.id ? " · you" : ""}
+                    {seat && seat.ready ? " · ready" : ""}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="btn-row">
+            {mySeat ? (
+              <button className="btn-primary" onClick={() => dispatch({ type: "READY" })}>
+                {mySeat.ready ? "CANCEL READY" : "READY"}
+              </button>
+            ) : null}
+            {isOwner && mySeat ? (
+              <button
+                className="btn-primary"
+                disabled={!bothReady || !mySeat.ready}
+                title={startReason ?? ""}
+                onClick={() => dispatch({ type: "START" })}
+              >
+                START
+              </button>
+            ) : null}
+          </div>
+          <div className="tip">
+            {mySeat
+              ? bothReady
+                ? "The owner can start."
+                : "Both players must ready up."
+              : "You are spectating until a seat opens."}
+          </div>
         </div>
-        <div className="score-final">
-          <span id="final-height">0</span> m<small>HEIGHT CLIMBED</small>
+      ) : phase === "paused" ? (
+        <div className="overlay">
+          <div className="icon-big">⏸</div>
+          <div className="title">
+            <span>PAUSED</span>
+            <span className="sub">{isOwner ? "RESUME WHEN READY" : "THE OWNER PAUSED THE ROUND"}</span>
+          </div>
+          {isOwner ? (
+            <div className="btn-row">
+              <button className="btn-primary" onClick={() => dispatch({ type: "RESUME" })}>
+                RESUME
+              </button>
+            </div>
+          ) : null}
         </div>
-        <div className="new-record hidden" id="new-record">
-          🏆 NEW RECORD!
+      ) : phase === "over" && snapshot?.result ? (
+        <div className="overlay">
+          <div className="medal">{snapshot.result.winner ? "🏆" : "🤝"}</div>
+          <div className="score-final">
+            {snapshot.result.winner
+              ? names.get(snapshot.result.winner) ?? shortName(snapshot.result.winner)
+              : "DRAW"}
+          </div>
+          <div className="roster">
+            {snapshot.world?.players.map((player) => (
+              <div key={player.id} className="roster-row">
+                <span>{names.get(player.id) ?? shortName(player.id)}</span>
+                <span>{meters(player.maxHeight)} m</span>
+              </div>
+            ))}
+          </div>
+          <div className="tip">
+            Reason: {snapshot.result.reason === "cap" ? "round cap reached" : "both players fell"}
+          </div>
+          {isOwner ? (
+            <div className="btn-row">
+              <button className="btn-primary" onClick={() => dispatch({ type: "REMATCH" })}>
+                REMATCH
+              </button>
+              <button className="btn-ghost" onClick={() => dispatch({ type: "LOBBY" })}>
+                BACK TO LOBBY
+              </button>
+            </div>
+          ) : (
+            <div className="tip">Waiting for the host to start the next round.</div>
+          )}
         </div>
-        <div className="best" id="over-best"></div>
-        <div className="btn-row">
-          <button className="btn-primary" id="btn-retry">
-            PLAY AGAIN
-          </button>
-          <button
-            style={{ display: "none" }}
-            className="btn-ghost"
-            id="btn-share"
-          >
-            SHARE SCORE
-          </button>
-        </div>
+      ) : null}
+
+      <div className="phase-badge">
+        {phase === "playing" ? "PLAYING" : phase === "paused" ? "PAUSED" : phase === "over" ? "RESULTS" : "LOBBY"}
+        {isOwner ? " · HOST" : ""}
       </div>
     </div>
   );
