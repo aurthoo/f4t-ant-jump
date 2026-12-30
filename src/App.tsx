@@ -91,7 +91,7 @@ function App() {
       <main>
         <Game />
       </main>
-      <div className="footer">Made by Aurtho · v1.0.0</div>
+      <div className="footer">Made by Aurtho · v1.1.0</div>
     </>
   );
 }
