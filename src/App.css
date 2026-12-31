@@ -213,6 +213,35 @@ canvas {
   padding: 6px 10px;
 }
 
+.participant-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.participant-avatar,
+.participant-name {
+  display: block;
+  flex: none;
+  border: 0;
+  background: transparent;
+}
+
+.participant-avatar {
+  width: clamp(22px, 5.4cqi, 28px);
+  height: clamp(22px, 5.4cqi, 28px);
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.participant-name {
+  width: clamp(64px, 25cqi, 132px);
+  height: 24px;
+  overflow: hidden;
+}
+
 .badge {
   opacity: 0.75;
   font-size: 0.92em;

@@ -11,6 +11,7 @@ import {
 } from "../utils/world";
 import { useMultiplayerGame } from "../hooks/useMultiplayer";
 import { useGameStore } from "../store/gameStore";
+import ParticipantProfile from "./ParticipantProfile";
 
 interface MPStateLike {
   phase: "lobby" | "playing" | "paused" | "over";
@@ -24,8 +25,6 @@ interface DrawPlayer {
   player: PlayerState;
   color: string;
   accent: string;
-  label: string;
-  isYou: boolean;
 }
 
 function interpolatePlayers(from: World | null, to: World | null, alpha: number): PlayerState[] {
@@ -47,18 +46,12 @@ function interpolatePlayers(from: World | null, to: World | null, alpha: number)
   return result;
 }
 
-function shortName(id: string): string {
-  const match = id.match(/-(\d+)$/);
-  return match ? `Guest ${match[1]}` : id.slice(0, 6);
-}
-
 export default function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const snapshotRef = useRef<MPStateLike | null>(null);
   const prevRef = useRef<{ state: MPStateLike; t: number } | null>(null);
   const lastSnapshotTimeRef = useRef(0);
-  const namesRef = useRef<Map<string, string>>(new Map());
   const inputRef = useRef({ left: false, right: false, touchX: null as number | null });
   const mutedRef = useRef(false);
 
@@ -77,20 +70,9 @@ export default function Game() {
   const muted = useGameStore((state) => state.muted);
   const toggleMuted = useGameStore((state) => state.toggleMuted);
 
-  const names = new Map<string, string>();
-  if (self) names.set(self.id, "You");
-  for (const entry of roster) if (!names.has(entry.id)) names.set(entry.id, shortName(entry.id));
-
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
-
-  useEffect(() => {
-    const names = new Map<string, string>();
-    if (self) names.set(self.id, "You");
-    for (const entry of roster) if (!names.has(entry.id)) names.set(entry.id, shortName(entry.id));
-    namesRef.current = names;
-  }, [self, roster]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -286,19 +268,6 @@ export default function Game() {
       ctx.fill();
       ctx.restore();
 
-      const labelY = sy - 34;
-      if (labelY > -20 && labelY < H + 20) {
-        ctx.font = "700 11px -apple-system, sans-serif";
-        ctx.textAlign = "center";
-        const text = `${entry.label}${entry.isYou ? " (you)" : ""}`;
-        const width = ctx.measureText(text).width + 12;
-        ctx.fillStyle = "rgba(15,30,40,.75)";
-        ctx.beginPath();
-        (ctx as any).roundRect(player.x - width / 2, labelY - 11, width, 16, 8);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.fillText(text, player.x, labelY);
-      }
     };
 
     const draw = () => {
@@ -330,8 +299,6 @@ export default function Game() {
         player,
         color: player.seat === 1 ? "#ffd76e" : "#7cc7ff",
         accent: player.seat === 1 ? "#c9a227" : "#2f7fb5",
-        label: namesRef.current.get(player.id) ?? shortName(player.id),
-        isYou: player.id === self?.id,
       }));
       for (const entry of drawn) drawAnt(entry, world.camera);
     };
@@ -497,7 +464,7 @@ export default function Game() {
               const seat = snapshot?.seats.find((item) => item.id === entry.id);
               return (
                 <div key={entry.id} className="roster-row">
-                  <span>{names.get(entry.id) ?? shortName(entry.id)}</span>
+                  <ParticipantProfile id={entry.id} />
                   <span className="badge">
                     {seat ? `Seat ${seat.seat}` : entry.role === "OWNER" ? "Host" : "Spectator"}
                     {entry.id === self?.id ? " · you" : ""}
@@ -551,14 +518,16 @@ export default function Game() {
         <div className="overlay">
           <div className="medal">{snapshot.result.winner ? "🏆" : "🤝"}</div>
           <div className="score-final">
-            {snapshot.result.winner
-              ? names.get(snapshot.result.winner) ?? shortName(snapshot.result.winner)
-              : "DRAW"}
+            {snapshot.result.winner ? (
+              <ParticipantProfile id={snapshot.result.winner} />
+            ) : (
+              "DRAW"
+            )}
           </div>
           <div className="roster">
             {snapshot.world?.players.map((player) => (
               <div key={player.id} className="roster-row">
-                <span>{names.get(player.id) ?? shortName(player.id)}</span>
+                <ParticipantProfile id={player.id} />
                 <span>{meters(player.maxHeight)} m</span>
               </div>
             ))}
